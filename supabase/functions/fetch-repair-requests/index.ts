@@ -41,11 +41,28 @@ serve(async (req) => {
       );
     }
 
-    const { technician_id } = await req.json();
-    if (!technician_id) {
+    const body = await req.json().catch(() => ({}));
+    const technician_id = user.id;
+
+    // Callers may only fetch requests for themselves
+    if (body?.technician_id && body.technician_id !== user.id) {
       return new Response(
-        JSON.stringify({ error: "Missing technician_id" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ error: "Forbidden" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Only technician accounts may see or be auto-assigned repair requests
+    const { data: callerProfile, error: callerProfileError } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single();
+
+    if (callerProfileError || callerProfile?.role !== "technician") {
+      return new Response(
+        JSON.stringify({ error: "Only technicians can view repair requests" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
